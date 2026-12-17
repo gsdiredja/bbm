@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FuelTrack ID - Pencatat Konsumsi BBM</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen pb-16">
+  <!-- Header -->
+  <header class="bg-blue-700 text-white shadow-md sticky top-0 z-10">
+    <div class="max-w-3xl mx-auto px-4 py-4 flex items-center justify-between">
+      <div>
+        <h1 class="text-xl font-bold tracking-tight">FuelTrack ID</h1>
+        <p class="text-xs text-blue-100">Kalkulator & Akumulasi Konsumsi Pertamax</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="syncStatus" class="text-xs bg-blue-800 px-2.5 py-1 rounded-full flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-yellow-400"></span> Memuat...
+        </span>
+        <button onclick="loadFromCloud()" title="Sinkronisasi Ulang" class="p-2 bg-blue-600 hover:bg-blue-500 rounded-lg text-xs font-medium transition">
+          Refresh
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-4 mt-6 space-y-6">
+    <!-- Ringkasan Statistik -->
+    <section class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+        <p class="text-xs text-slate-500 font-medium">Rata-rata Konsumsi</p>
+        <p class="text-2xl font-bold text-blue-700 mt-1"><span id="statAvgKml">0.00</span> <span class="text-xs font-normal text-slate-500">km/L</span></p>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+        <p class="text-xs text-slate-500 font-medium">Total Jarak</p>
+        <p class="text-2xl font-bold text-slate-800 mt-1"><span id="statTotalKm">0</span> <span class="text-xs font-normal text-slate-500">km</span></p>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+        <p class="text-xs text-slate-500 font-medium">Total Liter</p>
+        <p class="text-2xl font-bold text-emerald-600 mt-1"><span id="statTotalLiter">0.00</span> <span class="text-xs font-normal text-slate-500">L</span></p>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+        <p class="text-xs text-slate-500 font-medium">Total Pengeluaran</p>
+        <p class="text-lg font-bold text-rose-600 mt-1" id="statTotalRp">Rp 0</p>
+      </div>
+    </section>
+
+    <!-- Form Input -->
+    <section class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+      <h2 class="text-base font-semibold text-slate-800 mb-4">Catat Pengisian BBM Baru</h2>
+      <form id="fuelForm" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Tanggal & Waktu</label>
+            <input type="datetime-local" id="inputTanggal" required
+              class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Harga Pertamax / Liter (Rp)</label>
+            <input type="number" id="inputHarga" value="15950" min="1" required
+              class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Angka Odometer / Speedometer (km)</label>
+            <input type="number" id="inputOdo" step="0.1" placeholder="Contoh: 45200" required
+              class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Nominal Pembelian (Rp)</label>
+            <input type="number" id="inputRupiah" min="1000" placeholder="Contoh: 100000" required
+              class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between bg-slate-50 px-4 py-2.5 rounded-lg border border-slate-200 text-sm">
+          <span class="text-slate-600">Estimasi BBM masuk:</span>
+          <span id="previewLiter" class="font-bold text-blue-700">0.00 Liter</span>
+        </div>
+
+        <button type="submit" id="btnSubmit"
+          class="w-full bg-blue-700 hover:bg-blue-800 text-white font-semibold py-2.5 rounded-lg text-sm transition shadow-sm">
+          Simpan & Sinkronkan ke Google Sheets
+        </button>
+      </form>
+    </section>
+
+    <!-- Riwayat -->
+    <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h2 class="text-base font-semibold text-slate-800">Riwayat Pengisian</h2>
+        <span id="countBadge" class="text-xs bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full">0 Data</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3">Tanggal</th>
+              <th class="px-4 py-3 text-right">Odometer</th>
+              <th class="px-4 py-3 text-right">Jarak</th>
+              <th class="px-4 py-3 text-right">Rupiah</th>
+              <th class="px-4 py-3 text-right">Liter</th>
+              <th class="px-4 py-3 text-right">km/L</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody" class="divide-y divide-slate-100">
+            <tr>
+              <td colspan="6" class="px-4 py-8 text-center text-slate-400">Belum ada data riwayat.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // URL Google Apps Script sudah tertanam permanen
+    const DEFAULT_GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxgvz1VBAMVxQFF3xgo_hqkcyxDYO1FZC0crcbZcLg8_UaZ1wdxPL0XGJPjGmPOWx16pw/exec";
+    const STORAGE_KEY = "fueltrack_records_v1";
+
+    let records = [];
+
+    function setDefaultDateTime() {
+      const now = new Date();
+      now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+      document.getElementById("inputTanggal").value = now.toISOString().slice(0, 16);
+    }
+
+    function updateStatus(text, colorClass) {
+      const el = document.getElementById("syncStatus");
+      el.innerHTML = `<span class="w-2 h-2 rounded-full ${colorClass}"></span> ${text}`;
+    }
+
+    function formatRupiah(num) {
+      return "Rp " + Number(num || 0).toLocaleString("id-ID");
+    }
+
+    function updatePreviewLiter() {
+      const rp = parseFloat(document.getElementById("inputRupiah").value) || 0;
+      const harga = parseFloat(document.getElementById("inputHarga").value) || 15950;
+      const liter = harga > 0 ? rp / harga : 0;
+      document.getElementById("previewLiter").textContent = liter.toFixed(2) + " Liter";
+    }
+
+    document.getElementById("inputRupiah").addEventListener("input", updatePreviewLiter);
+    document.getElementById("inputHarga").addEventListener("input", updatePreviewLiter);
+
+    function render() {
+      const sorted = [...records].sort((a, b) => Number(a.odometer) - Number(b.odometer));
+      const tbody = document.getElementById("historyBody");
+      document.getElementById("countBadge").textContent = `${sorted.length} Data`;
+
+      if (sorted.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Belum ada data riwayat.</td></tr>`;
+        document.getElementById("statAvgKml").textContent = "0.00";
+        document.getElementById("statTotalKm").textContent = "0";
+        document.getElementById("statTotalLiter").textContent = "0.00";
+        document.getElementById("statTotalRp").textContent = "Rp 0";
+        return;
+      }
+
+      let totalRp = 0;
+      let totalLiter = 0;
+      let totalJarak = 0;
+      let rowsHtml = [];
+
+      sorted.forEach((item, idx) => {
+        const odo = Number(item.odometer) || 0;
+        const rp = Number(item.rupiah) || 0;
+        const harga = Number(item.hargaPerLiter) || 15950;
+        const liter = Number(item.liter) || (harga > 0 ? rp / harga : 0);
+
+        totalRp += rp;
+        totalLiter += liter;
+
+        let jarak = 0;
+        let kml = "-";
+
+        if (idx > 0) {
+          const prevOdo = Number(sorted[idx - 1].odometer) || 0;
+          jarak = odo - prevOdo;
+          if (jarak > 0) {
+            totalJarak += jarak;
+            if (liter > 0) {
+              kml = (jarak / liter).toFixed(2);
+            }
+          }
+        }
+
+        const tglText = item.tanggal ? item.tanggal.replace("T", " ").slice(0, 16) : "-";
+
+        rowsHtml.push(`
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3 text-slate-600 whitespace-nowrap">${tglText}</td>
+            <td class="px-4 py-3 text-right font-medium">${odo.toLocaleString("id-ID")} km</td>
+            <td class="px-4 py-3 text-right text-slate-600">${jarak > 0 ? jarak.toLocaleString("id-ID") + " km" : "-"}</td>
+            <td class="px-4 py-3 text-right font-medium">${formatRupiah(rp)}</td>
+            <td class="px-4 py-3 text-right text-emerald-700">${liter.toFixed(2)} L</td>
+            <td class="px-4 py-3 text-right font-bold text-blue-700">${kml}</td>
+          </tr>
+        `);
+      });
+
+      // Tampilkan terbaru di paling atas
+      tbody.innerHTML = rowsHtml.reverse().join("");
+
+      // Hitung rata-rata akumulasi (total jarak / total liter setelah pengisian pertama jika >1 data)
+      let literUntukRata = totalLiter;
+      if (sorted.length > 1) {
+        const firstRp = Number(sorted[0].rupiah) || 0;
+        const firstHarga = Number(sorted[0].hargaPerLiter) || 15950;
+        const firstLiter = Number(sorted[0].liter) || (firstHarga > 0 ? firstRp / firstHarga : 0);
+        literUntukRata = totalLiter - firstLiter;
+      }
+
+      const avgKml = (totalJarak > 0 && literUntukRata > 0) ? (totalJarak / literUntukRata) : 0;
+
+      document.getElementById("statAvgKml").textContent = avgKml.toFixed(2);
+      document.getElementById("statTotalKm").textContent = totalJarak.toLocaleString("id-ID");
+      document.getElementById("statTotalLiter").textContent = totalLiter.toFixed(2);
+      document.getElementById("statTotalRp").textContent = formatRupiah(totalRp);
+    }
+
+    function saveLocal() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    }
+
+    function loadLocal() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) records = JSON.parse(saved);
+      } catch (e) {
+        records = [];
+      }
+      render();
+    }
+
+    async function loadFromCloud() {
+      updateStatus("Menyinkronkan...", "bg-yellow-400");
+      try {
+        const res = await fetch(DEFAULT_GAS_WEB_APP_URL, { method: "GET" });
+        const json = await res.json();
+        if (Array.isArray(json)) {
+          records = json;
+        } else if (json && Array.isArray(json.data)) {
+          records = json.data;
+        }
+        saveLocal();
+        render();
+        updateStatus("Tersinkron", "bg-emerald-400");
+      } catch (err) {
+        console.error("Gagal memuat dari Sheets:", err);
+        updateStatus("Mode Lokal", "bg-rose-400");
+      }
+    }
+
+    document.getElementById("fuelForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("btnSubmit");
+      btn.disabled = true;
+      btn.textContent = "Menyimpan...";
+
+      const tanggal = document.getElementById("inputTanggal").value;
+      const hargaPerLiter = parseFloat(document.getElementById("inputHarga").value) || 15950;
+      const odometer = parseFloat(document.getElementById("inputOdo").value);
+      const rupiah = parseFloat(document.getElementById("inputRupiah").value);
+      const liter = Number((rupiah / hargaPerLiter).toFixed(2));
+
+      const newRecord = {
+        id: Date.now().toString(),
+        tanggal,
+        odometer,
+        rupiah,
+        hargaPerLiter,
+        liter
+      };
+
+      records.push(newRecord);
+      saveLocal();
+      render();
+
+      try {
+        updateStatus("Mengirim...", "bg-yellow-400");
+        await fetch(DEFAULT_GAS_WEB_APP_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(newRecord)
+        });
+        updateStatus("Tersimpan ke Sheets", "bg-emerald-400");
+      } catch (err) {
+        console.error("Gagal kirim ke Sheets:", err);
+        updateStatus("Tersimpan Lokal", "bg-amber-400");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Simpan & Sinkronkan ke Google Sheets";
+        document.getElementById("inputOdo").value = "";
+        document.getElementById("inputRupiah").value = "";
+        updatePreviewLiter();
+        setDefaultDateTime();
+      }
+    });
+
+    // Inisialisasi saat halaman dibuka
+    setDefaultDateTime();
+    loadLocal();
+    loadFromCloud();
+  </script>
+</body>
+</html>
